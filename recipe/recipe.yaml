@@ -1,0 +1,90 @@
+schema_version: 1
+
+context:
+  version: "0.2.7.1"
+
+package:
+  name: ghcup
+  version: ${{ version }}
+
+source:
+  url: https://hackage.haskell.org/package/ghcup-${{ version }}/ghcup-${{ version }}.tar.gz
+  sha256: 6938329d3a268876accc645da5d6924748c6f438df3c817eef6fe09ea500fcfe
+  patches:
+    - patches/0001-disable-self-upgrade.patch
+
+build:
+  number: 0
+  script: build.sh
+  dynamic_linking:
+    overlinking_behavior: error
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ stdlib('c') }}
+    # ghc calls <triple>-clang++ for C++ sources; ghc does not pull it in
+    - if: linux
+      then:
+        - clangxx_${{ target_platform }}
+    - if: osx
+      then:
+        - ${{ compiler('cxx') }}
+    - ghc ==9.6.7
+    - cabal ==3.18.2.0
+    - pkgconf
+    - if: not unix
+      then:
+        - m2-bash
+        - m2-tar
+        - m2-findutils
+        - m2-coreutils
+        - m2-grep
+        - m2-gzip
+        - m2-sed
+        - m2-gawk
+        - m2-diffutils
+  host:
+    - zlib
+    - liblzma-devel
+    - libarchive
+    - if: unix
+      then:
+        - gmp
+        - libiconv
+        - libffi
+        - ncurses
+  run:
+    - curl
+
+tests:
+  - script:
+      - if: unix
+        then:
+          - ghcup -h
+          - ghcup --version | grep -F "${{ version }}"
+          - 'if [ "$GHCUP_INSTALL_BASE_PREFIX" != "$PREFIX" ]; then echo "GHCUP_INSTALL_BASE_PREFIX var not set correctly" && exit 1; fi'
+          - 'if [ "$GHCUP_SKIP_UPDATE_CHECK" != "1" ]; then echo "GHCUP_SKIP_UPDATE_CHECK var not set correctly" && exit 1; fi'
+          # the patch makes self-upgrade refuse with a non-zero exit
+          - 'if ghcup upgrade; then echo "ghcup upgrade unexpectedly succeeded" && exit 1; fi'
+        else:
+          - ghcup -h
+          - ghcup --version | findstr /C:"${{ version }}"
+          - IF "%GHCUP_INSTALL_BASE_PREFIX:/=\%" NEQ "%LIBRARY_PREFIX%" exit 1
+          - IF "%GHCUP_SKIP_UPDATE_CHECK%" NEQ "1" exit 1
+          # the patch makes self-upgrade refuse with a non-zero exit
+          - ghcup upgrade && exit /b 1 || exit /b 0
+
+about:
+  homepage: https://www.haskell.org/ghcup/
+  repository: https://github.com/haskell/ghcup-hs
+  summary: An installer for the general purpose language Haskell
+  license: LGPL-3.0-only
+  license_file:
+    - LICENSE
+    - library_licenses/
+
+extra:
+  recipe-maintainers:
+    - msarahan
+    - MementoRC

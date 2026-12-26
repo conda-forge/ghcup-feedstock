@@ -1,0 +1,41 @@
+Disable ghcup self-upgrade for the conda-forge package: 'ghcup upgrade' (and
+the TUI upgrade path) refuse with a message and fail, and the "new ghcup
+version available" update nag is suppressed. Other tool update notices remain.
+
+diff -ruN -x build_artifacts -x output -x .pixi -x .git -x '*.orig' -x '*.rej' a/app/ghcup/Main.hs b/app/ghcup/Main.hs
+--- a/app/ghcup/Main.hs	2001-09-08 20:46:40.000000000 -0500
++++ b/app/ghcup/Main.hs	2026-12-23 20:38:45.971541116 -0600
+@@ -381,7 +381,7 @@
+     (Tool "hls", ver)   = cmp' hls (Just $ ToolVersion (tver `VersionReq` Nothing)) ver
+   alreadyInstalling (Compile (CompileHLS HLSCompileOptions{ targetHLS = HLS.HackageDist tver }))
+     (Tool "hls", ver)   = cmp' hls (Just $ ToolVersion (tver `VersionReq` Nothing)) ver
+-  alreadyInstalling (Upgrade {}) (Tool "ghcup", _) = pure True
++  alreadyInstalling _ (Tool "ghcup", _) = pure True
+   alreadyInstalling _ _ = pure False
+ 
+   cmp' :: ( HasLog env
+diff -ruN -x build_artifacts -x output -x .pixi -x .git -x '*.orig' -x '*.rej' a/lib/GHCup/Command/Upgrade.hs b/lib/GHCup/Command/Upgrade.hs
+--- a/lib/GHCup/Command/Upgrade.hs	2001-09-08 20:46:40.000000000 -0500
++++ b/lib/GHCup/Command/Upgrade.hs	2026-12-23 20:38:44.803539787 -0600
+@@ -129,7 +129,8 @@
+                    Version
+ upgradeGHCup' mtarget force' fatal latestVer = do
+   Dirs {..} <- lift getDirs
+-  lift $ logInfo "Upgrading GHCup..."
++  lift $ logError "ghcup was installed by conda; upgrade it with conda/mamba/pixi instead (e.g. 'conda update ghcup')"
++  throwE NoUpdate
+   (Just ghcupPVPVer) <- pure $ pvpToVersion ghcUpVer ""
+   when (not force' && (latestVer <= ghcupPVPVer)) $ throwE NoUpdate
+   (_, dli)   <- liftE $ getDownloadInfoE ghcup (VersionReq latestVer Nothing)
+diff -ruN -x build_artifacts -x output -x .pixi -x .git -x '*.orig' -x '*.rej' a/lib-opt/GHCup/OptParse/Upgrade.hs b/lib-opt/GHCup/OptParse/Upgrade.hs
+--- a/lib-opt/GHCup/OptParse/Upgrade.hs	2001-09-08 20:46:40.000000000 -0500
++++ b/lib-opt/GHCup/OptParse/Upgrade.hs	2026-12-23 20:38:43.615538432 -0600
+@@ -120,6 +120,8 @@
+         -> (IO (AppState, IO ()), LeanAppState)
+         -> m ExitCode
+ upgrade uOpts force' fatal Dirs{..} (getAppState', leanAppstate) = do
++  runLogger $ logError "ghcup was installed by conda; upgrade it with conda/mamba/pixi instead (e.g. 'conda update ghcup')"
++  liftIO $ exitWith (ExitFailure 11)
+   target <- case uOpts of
+     UpgradeInplace  -> Just <$> liftIO getExecutablePath
+     (UpgradeAt p)   -> pure $ Just p
